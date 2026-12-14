@@ -1,0 +1,18 @@
+{
+  "cipher": "AES-256-GCM",
+  "signature_scheme": "SLH-DSA-SHAKE-256f",
+  "original_file": "inu.png",
+  "original_sha3_256": "c84f8464a9d7f5e5c89d870e6d7f059311e12267465e329a7baccacd16684045",
+  "encrypted_file": "inu.encrypted.png",
+  "encrypted_sha3_256": "c8ef4f6886916b95ff7510e7c45cccc6fc9ca7701291a70b6ba4bb8279db3c16",
+  "encrypted_sha256": "1d652627bd5ef0975ab3f61eb79eef569313f993d75542b285c3397c29c24762",
+  "encrypted_image_size": [
+    1254,
+    1254
+  ],
+  "outline_visible": true,
+  "signature_file": "inu.encrypted.png.sig",
+  "signature_bytes": 49856,
+  "signature_sha3_256": "4898ea8e92407b47921aa294c32c7ca41cebc1ec98ae659f09d0a1cee2ea6be0",
+  "slhdsa_public_key": "b8b787404a6e2b01236df0e7cbb8e25d80a7c6aca735e0e8051efcce002c1d7e9a4fdb8b3ce0f886be314ff5e0feb2614e9c77b54c45f8648850282ef4c7e14b"
+}
