@@ -1,7 +1,7 @@
 """Encrypt a file into a PNG of ciphertext and sign it with SLH-DSA (FIPS 205).
 
   python inu_crypt.py encrypt inu.png     -> inu.encrypted.png, .sig, inu.keys.json, inu.manifest.json
-  python inu_crypt.py encrypt inu.png --outline   (same, but a fuzzy silhouette of the subject stays visible)
+  python inu_crypt.py encrypt inu.png --outline   (same, but a fuzzy sketch of the picture stays visible)
   python inu_crypt.py decrypt inu.encrypted.png inu.keys.json out.png
 
 Confidentiality: AES-256-GCM (SLH-DSA is a signature scheme and cannot encrypt).
@@ -207,28 +207,24 @@ def slh_verify(msg, sig, pk, ctx=b""):
 MAGIC = b"INUENC01"
 
 
-DATA_BITS = 6            # low bits of each channel that carry ciphertext in outline mode
+HINT = 0.30              # how strongly the sketch shows through the static (0 = not at all, 1 = full)
+DATA_BITS = 7            # low bits of each channel that carry ciphertext in outline mode
 
 
 def outline_levels(path, min_bytes):
-    """Soft, grainy silhouette of the picture as a 0..3 level per pixel (this part is NOT secret)."""
+    """Grainy edge sketch of the picture, as a small level per pixel (this part is NOT secret)."""
     im = Image.open(path).convert("L")
     while im.width * im.height * 3 * DATA_BITS // 8 < min_bytes:  # low bits must hold the blob
         im = im.resize((im.width * 2, im.height * 2), Image.LANCZOS)
     r = max(im.width, im.height) / 1254                         # scale filter sizes with the image
-    g = np.asarray(im.filter(ImageFilter.GaussianBlur(14 * r)), dtype=float)
-    hist = np.bincount(g.astype(np.uint8).ravel(), minlength=256).astype(float)
-    w0 = np.cumsum(hist); w1 = w0[-1] - w0                      # Otsu threshold: subject vs background
-    m0 = np.cumsum(hist * np.arange(256)) / np.maximum(w0, 1)
-    m1 = (np.sum(hist * np.arange(256)) - np.cumsum(hist * np.arange(256))) / np.maximum(w1, 1)
-    t = np.argmax(w0 * w1 * (m0 - m1) ** 2)
-    mask = Image.fromarray(((g > t) * 255).astype(np.uint8))
-    k = int(4 * r) * 2 + 1
-    line = np.asarray(mask.filter(ImageFilter.MaxFilter(k)), dtype=int) - np.asarray(mask.filter(ImageFilter.MinFilter(k)), dtype=int)
-    glow = np.asarray(Image.fromarray(((line > 0) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(9 * r)), dtype=float)
-    glow = np.clip(glow / max(glow.max(), 1) * 1.25, 0, 1)
-    top = (1 << (8 - DATA_BITS)) - 1                            # random dither makes the line fuzzy
-    return np.minimum(np.floor(glow * top + np.random.default_rng().random(glow.shape)), top).astype(np.uint8)
+    e = np.asarray(im.filter(ImageFilter.GaussianBlur(1.5 * r)).filter(ImageFilter.FIND_EDGES), dtype=float)
+    e[:3], e[-3:], e[:, :3], e[:, -3:] = 0, 0, 0, 0             # filter artefacts at the border
+    e = np.clip(e / max(np.percentile(e, 99.5), 1), 0, 1) ** 0.6
+    e = np.asarray(Image.fromarray((e * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4 * r)), dtype=float)
+    e = np.clip(e / max(np.percentile(e, 99.8), 1), 0, 1)
+    top = (1 << (8 - DATA_BITS)) - 1                            # random dither makes it fuzzy
+    p = (0.5 - HINT / 2 + HINT * e)[:, :, None]                 # static everywhere, slightly denser on edges
+    return np.minimum(np.floor(p * top + np.random.default_rng().random(e.shape + (3,))), top).astype(np.uint8)
 
 
 def encrypt(path, outline=False):
@@ -241,11 +237,11 @@ def encrypt(path, outline=False):
     if outline:
         # high bits of every channel = outline level, low DATA_BITS bits = ciphertext
         hi = outline_levels(path, len(blob))
-        h, w = hi.shape
+        h, w = hi.shape[:2]
         blob += os.urandom((w * h * 3 * DATA_BITS + 7) // 8 - len(blob))
         bits = np.unpackbits(np.frombuffer(blob, dtype=np.uint8))[:w * h * 3 * DATA_BITS].reshape(-1, DATA_BITS)
         vals = np.packbits(np.pad(bits, ((0, 0), (8 - DATA_BITS, 0))), axis=1).reshape(h, w, 3)
-        Image.fromarray((hi[:, :, None] << DATA_BITS) | vals).save(enc_path)
+        Image.fromarray((hi << DATA_BITS) | vals).save(enc_path)
         size = [w, h]
     else:
         side = math.isqrt((len(blob) + 2) // 3) + 1
@@ -286,7 +282,7 @@ def decrypt(enc_path, keys_path, out_path):
     print("SLH-DSA signature valid")
     blob = Image.open(enc_path).convert("RGB").tobytes()
     raw = np.frombuffer(blob, dtype=np.uint8)
-    for k in (4, 6):                                            # outline mode: data is in the low k bits
+    for k in (4, 6, 7):                                            # outline mode: data is in the low k bits
         if blob[:8] == MAGIC:
             break
         bits = np.unpackbits(raw[:, None], axis=1)[:, 8 - k:].ravel()

@@ -2,8 +2,8 @@
 
 ![encrypted inu](inu.encrypted.png)
 
-The picture above is not just noise with a doodle on it. Hidden in its pixels is a
-complete, encrypted copy of another image. The fuzzy outline is a deliberate hint;
+The picture above is not just a noisy sketch. Hidden in its pixels is a
+complete, encrypted copy of another image. The fuzzy sketch is a deliberate hint;
 everything else only comes back with the key — which is included here, so you can
 try it yourself.
 
@@ -45,9 +45,9 @@ is also a quick way to see the signature doing its job.
 ## How it works
 
 - **Encryption: AES-256-GCM.** The whole original file is encrypted. The ciphertext is
-  stored in the low 6 bits of every colour value, which is what makes the static.
-- **Outline:** the top 2 bits of every colour value draw a blurred silhouette of the
-  hidden picture. This part is not encrypted and is visible to everyone on purpose.
+  stored in the low 7 bits of every colour value, which is what makes the static.
+- **Outline:** the top bit of every colour value is random static that is only
+  slightly denser along the edges of the hidden picture, so a faint ghost of it shows. This part is not encrypted and is visible to everyone on purpose.
 - **Signature: SLH-DSA-SHAKE-256f (FIPS 205).** A post-quantum signature over the
   encrypted PNG proves it has not been altered since it was signed. SLH-DSA is a
   signature scheme; it does not encrypt anything, which is why AES does that part.
